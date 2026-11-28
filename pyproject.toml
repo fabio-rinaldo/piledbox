@@ -26,5 +26,9 @@ piledbox = "piledbox:cli.main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Rebuild the package whenever source files change
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
 [tool.uv.sources]
 adafruit-blinka-raspberry-pi5-neopixel = {git = "https://github.com/fabio-rinaldo/Adafruit_Blinka_Raspberry_Pi5_Neopixel.git", rev ="61afcd7c93187160b7665ae8cb7803edec43dc6e"}
