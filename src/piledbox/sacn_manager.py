@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from dataclasses import dataclass
 from multiprocessing import get_context
 from queue import Empty
@@ -9,7 +9,6 @@ from .project_logger import getMainLogger
 from .fixture_definitions import SACN_UNI_MAX
 from .universedata import UniverseData
 from .frontend_models import UniverseInfoReport, UniverseInfo
-from .misc import WORKER_LED_REFRESH_RATE
 
 
 @dataclass
@@ -33,16 +32,14 @@ class sACNmanager:
     """
 
     _logger = getMainLogger()
-    _queueRefreshDelta = timedelta(microseconds=(pow(10, 6) / WORKER_LED_REFRESH_RATE))
-    """How often the sacnShareQueue should be updated [microseconds]"""
-    _queueSize = 50
-    """Size of the sacnShareQueue"""
+    _queueSize = 5
+    """
+    Size of the sacnShareQueue
+    """
 
     def __init__(self, ipAddress: str):
         self._db: dict[int, TimedDataPacket] = {}
         """Dict storing references to all DmxBuffers created"""
-        self.lastQueueUpdateTs: dict[int, timedelta] = {}
-        """Timestamp when sacnShareQueue was last updated, per universe"""
         self._registeredUniverses: list[int] = []
         """List of universes that have been registered to listen to"""
 
@@ -129,13 +126,7 @@ class sACNmanager:
         newPacketTs = datetime.now()
         self._db[packet.universe] = TimedDataPacket(packet, newPacketTs)
 
-        # Queue update frequency tied to worker refresh rate
-        if (not packet.universe in self.lastQueueUpdateTs.keys()) or (
-            (newPacketTs - self.lastQueueUpdateTs[packet.universe])
-            >= (self._queueRefreshDelta * 0.9)
-        ):
-            self.lastQueueUpdateTs[packet.universe] = newPacketTs
-            self._updateQueue()
+        self._updateQueue()
 
     def _updateQueue(self):
         """
