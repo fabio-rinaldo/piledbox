@@ -1,7 +1,7 @@
 from datetime import datetime
 from dataclasses import dataclass
 from multiprocessing import get_context
-from queue import Empty
+from queue import Empty, Full
 
 import sacn
 from sacn import DataPacket
@@ -32,6 +32,8 @@ class sACNmanager:
     """
 
     _logger = getMainLogger()
+    _queuePutTimeout = 0.02
+    """Max time to wait for a free slot in a full sacnShareQueue [seconds]"""
     _queueSize = 5
     """
     Size of the sacnShareQueue
@@ -136,32 +138,35 @@ class sACNmanager:
         """
         if not self.sacnShareQueue:
             return
-        if not self.sacnShareQueue.full():
-            try:
-                self.sacnShareQueue.put(self.getAllUniverseDataDict())
-            except ValueError as err:
-                # self._logger.error(f'Error writing sACN data share: {err}')
-                return
-        else:
-            # try to clear Queue
-            try:
-                self.sacnShareQueue.get(False)
-            except Empty:
-                self._logger.error(f"Failed to free space on sACN data share")
-                return
-            except ValueError:
-                # self._logger.error(f'Error writing sACN data share: {err}')
-                return
-            # try to write again, return if still full
-            if not self.sacnShareQueue.full():
-                try:
-                    self.sacnShareQueue.put(self.getAllUniverseDataDict())
-                except ValueError as err:
-                    # self._logger.error(f'Error writing sACN data share: {err}')
-                    return
-            else:
-                self._logger.error(f"Failed to write to sACN data share: full buffer")
-                return
+
+        data = self.getAllUniverseDataDict()
+
+        # ValueError is raised if the queue has been closed (shutdown)
+        try:
+            self.sacnShareQueue.put_nowait(data)
+            return
+        except Full:
+            pass
+        except ValueError:
+            return
+
+        # Queue full: drop the oldest frame to make room for the newest
+        try:
+            self.sacnShareQueue.get_nowait()
+        except Empty:
+            pass
+        except ValueError:
+            # thrown when queue has already been closed in this process (edge case)
+            return
+
+        # Never discard the newest frame: it may be the last one of a fade,
+        # which the sacn library will not deliver again. Wait briefly for a slot.
+        try:
+            self.sacnShareQueue.put(data, timeout=self._queuePutTimeout)
+        except Full:
+            self._logger.error(f"Failed to write to sACN data share: full buffer")
+        except ValueError:
+            return
 
     def getAvailableUniverses(self) -> tuple[int, ...]:
         """

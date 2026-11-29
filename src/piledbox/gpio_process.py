@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from os import getpid
 import sys
 from multiprocessing import Queue
+from queue import Empty
 
 from .fixture_definitions import FixtureChannelName, Fixture
 from .fixture_manager import FixturePatch
@@ -196,6 +197,14 @@ def processSacnToGPIO(
     while not interrupted:
 
         raw = sacnShareQueue.get()  # blocking call
+
+        # Render only latest available sACN data sample
+        # Skip older samples
+        while True:
+            try:
+                raw = sacnShareQueue.get_nowait()
+            except Empty:
+                break
 
         loopStartTs = datetime.now()
 
